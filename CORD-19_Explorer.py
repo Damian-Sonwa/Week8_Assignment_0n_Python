@@ -1,63 +1,15 @@
-import os
 import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.figure import Figure
 import streamlit as st
+from matplotlib.figure import Figure
 from collections import Counter
-import zipfile
-
-# Optional wordcloud
-try:
-    from wordcloud import WordCloud
-    WORDCLOUD_AVAILABLE = True
-except ImportError:
-    WORDCLOUD_AVAILABLE = False
+from wordcloud import WordCloud
 
 # -------------------------
-# Constants
+# Global settings
 # -------------------------
-ZIP_PATH = "CORD-19-research-challenge.zip"
-CSV_NAME = "metadata.csv"
-SAMPLE_ROWS = 10000  # Use a sample if dataset is huge
-
-# -------------------------
-# Load metadata
-# -------------------------
-def load_metadata():
-    if os.path.exists(ZIP_PATH):
-        with zipfile.ZipFile(ZIP_PATH) as z:
-            if CSV_NAME in z.namelist():
-                with z.open(CSV_NAME) as f:
-                    df = pd.read_csv(f, nrows=SAMPLE_ROWS)
-                    st.info(f"Loaded {len(df)} rows from zip.")
-                    return df
-            else:
-                st.error(f"{CSV_NAME} not found inside zip.")
-                return pd.DataFrame()
-    elif os.path.exists(CSV_NAME):
-        df = pd.read_csv(CSV_NAME, nrows=SAMPLE_ROWS)
-        st.info(f"Loaded {len(df)} rows from CSV.")
-        return df
-    else:
-        st.warning("No CSV or zip found. Please upload via sidebar.")
-        return pd.DataFrame()
-
-# -------------------------
-# Data cleaning & features
-# -------------------------
-def clean_prepare(df):
-    if df.empty:
-        return df
-    df = df.copy()
-    df['title'] = df.get('title','').fillna('').astype(str)
-    df['title_word_count'] = df['title'].str.split().apply(len)
-    df['abstract'] = df.get('abstract','').fillna('').astype(str)
-    df['abstract_word_count'] = df['abstract'].str.split().apply(len)
-    df['publish_time'] = pd.to_datetime(df.get('publish_time', pd.NaT), errors='coerce')
-    df['year'] = df['publish_time'].dt.year
-    df['journal'] = df.get('journal','Unknown').fillna('Unknown')
-    return df
+DATASET_PATH = "cleaned_metadata.csv"   # force smaller dataset
+SAMPLE_ROWS = 10000
+WORDCLOUD_AVAILABLE = True
 
 # -------------------------
 # Analysis functions
@@ -112,33 +64,35 @@ def plot_wordcloud_from_titles(df, max_words=100):
 def main():
     st.set_page_config(page_title="CORD-19 Data Explorer", layout="wide")
     st.title("CORD-19 Data Explorer")
-    st.write("Interactive exploration of COVID-19 research papers (metadata.csv)")
+    st.write("Interactive exploration of COVID-19 research papers (cleaned dataset)")
 
     # Sidebar: optional file upload
-    uploaded = st.sidebar.file_uploader("Upload metadata.csv", type=['csv'])
+    uploaded = st.sidebar.file_uploader("Upload your own dataset (optional)", type=['csv'])
     if uploaded:
         df = pd.read_csv(uploaded, nrows=SAMPLE_ROWS)
         st.info(f"Loaded {len(df)} rows from uploaded file.")
     else:
-        df = load_metadata()
+        df = pd.read_csv(DATASET_PATH, nrows=SAMPLE_ROWS)
+        st.success(f"Loaded {len(df)} rows from {DATASET_PATH}")
 
     if df.empty:
-        st.warning("No data available. Please upload metadata.csv or provide the zip in the folder.")
+        st.warning("No data available. Please upload a dataset or ensure cleaned_metadata.csv exists.")
         return
-
-    df = clean_prepare(df)
 
     # Show raw data
     if st.checkbox("Show raw data sample"):
         st.dataframe(df[['title','year','journal']].head(200))
 
     # Year filter
-    min_year = int(df['year'].min() or 2019)
-    max_year = int(df['year'].max() or 2025)
-    yr_range = st.slider("Select year range", min_year, max_year, (min_year,max_year))
-    df_filtered = df[(df['year']>=yr_range[0]) & (df['year']<=yr_range[1])]
+    if 'year' in df.columns and not df['year'].dropna().empty:
+        min_year = int(df['year'].min() or 2019)
+        max_year = int(df['year'].max() or 2025)
+        yr_range = st.slider("Select year range", min_year, max_year, (min_year,max_year))
+        df_filtered = df[(df['year']>=yr_range[0]) & (df['year']<=yr_range[1])]
+    else:
+        df_filtered = df
 
-    st.markdown(f"### Papers between {yr_range[0]} and {yr_range[1]}: {len(df_filtered):,}")
+    st.markdown(f"### Papers in range: {len(df_filtered):,}")
 
     # Plots
     st.subheader("Publications over time")
@@ -178,4 +132,5 @@ def main():
 # -------------------------
 if __name__ == "__main__":
     main()
+
 
